@@ -99,10 +99,98 @@ CREATE TABLE registros (
 
 ---
 
-## 4. Siguientes pasos (Fase 2: sincronización)
+# Especificación de Diseño Fase 2: Offline-First, Autenticación y Sincronización (Supabase)
 
-> Una vez validada la fase "App Local", sin errores de cálculo y funcional en los dispositivos de los trabajadores, se implementará la **Fase 2**:
+## Contexto del Cambio
+La aplicación pasará de ser un sistema puramente local a una arquitectura **Offline-First**. Funcionará sin internet almacenando los datos en SQLite, pero se sincronizará con una base de datos en la nube (Supabase) cuando haya conexión. 
 
-- Se agregará una bandera `sincronizado` (booleano) a las tablas locales.
-- Se implementará una conexión a backend (API / base de datos en la nube).
-- La app enviará automáticamente los turnos finalizados al servidor cuando haya conexión, bajo un modelo **"Offline-First"**.
+Para lograr esto sin mezclar la información de los trabajadores ni perder datos, se reestructuran los modelos de datos y la lógica de identidad.
+
+---
+
+## 1. Lógica de Identidad (Manejo de Usuarios)
+El sistema ahora soporta dos tipos de sesión (Con Google y Sin Google), y cambia la forma en que identifica quién generó cada registro.
+
+* **El Nombre es solo Amabilidad (Display Name):** El campo `nombre_trabajador` que el usuario escribe manualmente al abrir el turno pasa a ser un simple dato decorativo/de cortesía. Ya no se usará para agrupar o filtrar el historial.
+* **El Verdadero Identificador (`usuario_id`):** Todos los turnos estarán amarrados a un ID interno inmutable. Esto evita que si un trabajador escribe "Juan" un día y "Juanito" otro día, sus cortes de caja se separen.
+  * **Si el usuario inicia sesión con Google:** `usuario_id` = El UID proporcionado por Supabase Auth.
+  * **Si el usuario opera offline/sin cuenta:** `usuario_id` = Un UUID único generado por el dispositivo al instalar la app (`ID_Local`). Así, todos los turnos hechos en ese celular pertenecerán al mismo identificador, sin importar qué nombre escriban.
+
+### Implementación del ID Local (`ID_Local`)
+- **Generación:** UUID v4 generado una sola vez al primer inicio de la app.
+- **Persistencia:** Almacenado en `shared_preferences` con la clave `'device_id'`.
+- **Ciclo de vida:** Se genera una vez y se reutiliza en todas las sesiones. Se pierde solo si el usuario borra los datos de la app o reinstala (aceptable para el contexto del negocio).
+- **Paquetes necesarios:** `shared_preferences` (ya dependencia del proyecto), `uuid` (ya dependencia del proyecto).
+
+---
+
+## 2. Lógica de Sincronización (Offline-First)
+### Estrategia: Bandera de estado `sincronizado`
+Para que el puente entre SQLite y Supabase funcione correctamente, se implementa una "bandera" de estado en todas las tablas:
+
+* **Columna `sincronizado`:** Entero emulando un booleano en SQLite.
+  * `0` (Falso): El registro fue creado offline y solo existe en este celular. Debe subirse a la nube.
+  * `1` (Verdadero): El registro ya fue enviado y confirmado por Supabase.
+
+### Cuándo se sincroniza
+La sincronización **solo se ejecuta después de que el turno se cierra**. No se realiza durante un turno activo para evitar:
+- Envíos parciales si la conexión falla a mitad del turno.
+- Conflictos con registros que todavía están cambiando (se están creando o liberando).
+
+**Flujo de sincronización:**
+1. El operador cierra el turno → `_cerrarTurno()` se ejecuta.
+2. Se verifica si hay conexión a internet.
+3. Si hay conexión: se leen todos los registros del turno con `sincronizado == 0` y se envían a Supabase uno por uno.
+4. Si la subida es exitosa → se actualiza `sincronizado = 1` en la BD local.
+5. Si falla → el registro queda con `sincronizado = 0` y se reintentará la próxima vez que se detecte conexión.
+6. Si no hay conexión: los datos quedan pendientes para la próxima sincronización.
+
+---
+
+## 3. Estructura de Modelos / Tablas (Actualización)
+
+Las tablas locales en SQLite se deben migrar para incluir los nuevos campos (`usuario_id` y `sincronizado`).
+
+### Tabla: `turnos` (Sesiones de Trabajo)
+| Columna | Tipo SQLite | Descripción / Lógica |
+| :--- | :--- | :--- |
+| `id` | `TEXT` | Primary Key (UUID del turno). |
+| `usuario_id` | `TEXT` | **[NUEVO]** UID de Google Auth o Device UUID local. |
+| `nombre_trabajador` | `TEXT` | Nombre de cortesía ingresado en pantalla. |
+| `fecha_inicio` | `TEXT` | Timestamp ISO8601 de apertura. |
+| `fecha_fin` | `TEXT` | Timestamp ISO8601 de cierre (puede ser nulo). |
+| `estado` | `TEXT` | `'activo'` o `'finalizado'`. |
+| `sincronizado` | `INTEGER` | **[NUEVO]** `0` = No subido, `1` = Subido a la nube. (Default: 0). |
+
+### Tabla: `registros` (Boletos / Clientes)
+| Columna | Tipo SQLite | Descripción / Lógica |
+| :--- | :--- | :--- |
+| `id` | `TEXT` | Primary Key (UUID del registro). |
+| `turno_id` | `TEXT` | Foreign Key (Vinculado a `turnos.id`). |
+| `fecha_hora_entrada` | `TEXT` | Timestamp ISO8601 de creación. |
+| `estado` | `TEXT` | `'en_curso'` o `'terminado'`. |
+| `sincronizado` | `INTEGER` | **[NUEVO]** `0` = No subido, `1` = Subido a la nube. (Default: 0). |
+
+### Tabla Supabase (PostgreSQL)
+Las tablas en Supabase serán las mismas tablas `turnos` y `registros` con los mismos campos, garantizando consistencia entre local y nube.
+
+---
+
+## 4. Decisiones Técnicas
+
+| Decisión | Elección | Justificación |
+|----------|----------|---------------|
+| Identificación sin Google | `uuid` + `shared_preferences` (Opción A) | Ya se tienen las dependencias, simple, funciona para el contexto familiar del negocio. |
+| Identificación con Google | Supabase Auth UID | Proporcionado directamente por Supabase al autenticar. |
+| Estrategia de sync | Bandera `sincronizado` 0/1 | Simple y suficiente para el volumen de datos del negocio. |
+| Cuándo sincronizar | Solo después de cerrar turno | Evita envíos parciales y conflictos con registros activos. |
+| Migración SQLite | `onUpgrade` en `DatabaseHelper` | Maneja la actualización de esquema al agregar nuevas columnas. |
+
+---
+
+## 5. Instrucciones de Desarrollo para la IA
+Desarrollar la Fase 2 siguiendo este orden estricto para no romper la app:
+
+1. **Paso 1 (Actualización Local):** Modificar las clases de los modelos en Dart (`Turno` y `Registro`) y los scripts de SQLite para incluir `usuario_id` y `sincronizado`. Implementar la generación y guardado (vía `shared_preferences`) del UUID del dispositivo.
+2. **Paso 2 (Autenticación):** Integrar `supabase_flutter` y configurar el inicio de sesión con Google. Si el usuario se loguea, usar su ID de Supabase en lugar del UUID del dispositivo.
+3. **Paso 3 (Sincronización):** Crear el servicio que detectará la conexión a internet, leerá los registros locales donde `sincronizado == 0` (solo de turnos finalizados), los enviará mediante la API de Supabase, y actualizará la bandera local a `1`.
