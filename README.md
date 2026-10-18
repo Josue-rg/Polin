@@ -194,3 +194,11 @@ Desarrollar la Fase 2 siguiendo este orden estricto para no romper la app:
 1. **Paso 1 (Actualización Local):** Modificar las clases de los modelos en Dart (`Turno` y `Registro`) y los scripts de SQLite para incluir `usuario_id` y `sincronizado`. Implementar la generación y guardado (vía `shared_preferences`) del UUID del dispositivo.
 2. **Paso 2 (Autenticación):** Integrar `supabase_flutter` y configurar el inicio de sesión con Google. Si el usuario se loguea, usar su ID de Supabase en lugar del UUID del dispositivo.
 3. **Paso 3 (Sincronización):** Crear el servicio que detectará la conexión a internet, leerá los registros locales donde `sincronizado == 0` (solo de turnos finalizados), los enviará mediante la API de Supabase, y actualizará la bandera local a `1`.
+
+
+### Crear apk:  
+
+1. **Pruebas rapidas:**
+  flutter build apk --debug
+2. **Version final:**
+  flutter build apk --release
