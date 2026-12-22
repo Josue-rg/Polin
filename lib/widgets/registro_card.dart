@@ -23,44 +23,69 @@ class RegistroCard extends StatefulWidget {
   State<RegistroCard> createState() => _RegistroCardState();
 }
 
-class _RegistroCardState extends State<RegistroCard> {
+class _RegistroCardState extends State<RegistroCard>
+    with SingleTickerProviderStateMixin {
   late Duration _tiempoRestante;
+  late Duration _tiempoExcedido;
   late Timer _timer;
   bool _isAlert = false;
+  late final AnimationController _glowController;
 
   int get _tiempoTotalMinutos =>
       widget.tiempoMinutos > 0 ? widget.tiempoMinutos : TIEMPO_POR_TURNO;
 
+  /// Hora en la que termina el tiempo del registro.
+  DateTime get _horaFin => widget.registro.fechaHoraEntrada.add(
+        Duration(minutes: _tiempoTotalMinutos),
+      );
+
   /// Calcula el tiempo restante según la hora real de entrada, para que el
   /// temporizador siga siendo correcto aunque se cierre y reabra la app.
   Duration _calcularRestante() {
-    final fin = widget.registro.fechaHoraEntrada.add(
-      Duration(minutes: _tiempoTotalMinutos),
-    );
-    final restante = fin.difference(DateTime.now());
+    final restante = _horaFin.difference(DateTime.now());
     return restante.isNegative ? Duration.zero : restante;
+  }
+
+  /// Tiempo transcurrido desde que terminó el tiempo (tiempo extra).
+  Duration _calcularExcedido() {
+    final excedido = DateTime.now().difference(_horaFin);
+    return excedido.isNegative ? Duration.zero : excedido;
   }
 
   @override
   void initState() {
     super.initState();
+    _glowController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1200),
+    );
     _tiempoRestante = _calcularRestante();
-    _isAlert = _tiempoRestante.inSeconds <= 0;
+    _tiempoExcedido = _calcularExcedido();
+    _isAlert = _tiempoRestante == Duration.zero;
+    if (_isAlert) {
+      _glowController.repeat(reverse: true);
+    }
     _iniciarTemporizador();
   }
 
   void _iniciarTemporizador() {
     _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted) return;
+
       final restante = _calcularRestante();
+      final excedido = _calcularExcedido();
+      final alerta = restante == Duration.zero;
+      final empezoAlerta = alerta && !_isAlert;
+
       setState(() {
         _tiempoRestante = restante;
-        // Activar alerta cuando llegue a 00:00
-        if (restante.inSeconds == 0) {
-          _isAlert = true;
-        }
+        _tiempoExcedido = excedido;
+        _isAlert = alerta;
       });
-      if (restante.inSeconds == 0) {
-        timer.cancel();
+
+      // Iniciar el parpadeo suave del borde cuando llegue a 00:00
+      if (empezoAlerta) {
+        _glowController.repeat(reverse: true);
       }
     });
   }
@@ -68,6 +93,7 @@ class _RegistroCardState extends State<RegistroCard> {
   @override
   void dispose() {
     _timer.cancel();
+    _glowController.dispose();
     super.dispose();
   }
 
@@ -80,7 +106,7 @@ class _RegistroCardState extends State<RegistroCard> {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
+    final card = GestureDetector(
       onTap: () => _mostrarDetalles(context),
       child: NeumorphicContainer(
         depth: _isAlert ? 12 : 8,
@@ -132,20 +158,87 @@ class _RegistroCardState extends State<RegistroCard> {
 
             // Temporizador
             Center(
-              child: Text(
-                _formatDuration(_tiempoRestante),
-                style: TextStyle(
-                  fontSize: 30,
-                  fontWeight: FontWeight.bold,
-                  color: _isAlert
-                      ? const Color(0xFFFF5252)
-                      : const Color(0xFF2E3239),
-                ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Text(
+                    _formatDuration(_tiempoRestante),
+                    style: TextStyle(
+                      fontSize: 30,
+                      fontWeight: FontWeight.bold,
+                      color: _isAlert
+                          ? const Color(0xFFFF5252)
+                          : const Color(0xFF2E3239),
+                    ),
+                  ),
+                  if (_isAlert) ...[
+                    const SizedBox(width: 8),
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 3),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '+${_formatDuration(_tiempoExcedido)}',
+                            style: const TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w600,
+                              color: Color(0xFFFF5252),
+                            ),
+                          ),
+                          const Text(
+                            'extra',
+                            style: TextStyle(
+                              fontSize: 10,
+                              color: Color(0xFF757575),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ],
               ),
             ),
           ],
         ),
       ),
+    );
+
+    // Borde rojo con brillo suave y parpadeante cuando el tiempo llegó a 0
+    return AnimatedBuilder(
+      animation: _glowController,
+      builder: (context, child) {
+        final t = _isAlert ? _glowController.value : 0.0;
+        return Container(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            boxShadow: _isAlert
+                ? [
+                    BoxShadow(
+                      color: const Color(0xFFFF5252)
+                          .withValues(alpha: 0.18 + 0.28 * t),
+                      blurRadius: 10 + 10 * t,
+                      spreadRadius: 1 + 2 * t,
+                    ),
+                  ]
+                : null,
+          ),
+          foregroundDecoration: _isAlert
+              ? BoxDecoration(
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(
+                    color: const Color(0xFFFF5252)
+                        .withValues(alpha: 0.45 + 0.55 * t),
+                    width: 2.0 + 1.0 * t,
+                  ),
+                )
+              : null,
+          child: child,
+        );
+      },
+      child: card,
     );
   }
 
@@ -244,14 +337,49 @@ class _RegistroCardState extends State<RegistroCard> {
                 ),
                 const SizedBox(height: 12),
                 Center(
-                  child: Text(
-                    _formatDuration(_tiempoRestante),
-                    style: TextStyle(
-                      fontSize: 56,
-                      fontWeight: FontWeight.bold,
-                      color: _isAlert
-                          ? const Color(0xFFFF5252)
-                          : const Color(0xFF2E3239),
+                  child: AnimatedBuilder(
+                    animation: _glowController,
+                    builder: (context, _) => Row(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Text(
+                          _formatDuration(_tiempoRestante),
+                          style: TextStyle(
+                            fontSize: 56,
+                            fontWeight: FontWeight.bold,
+                            color: _isAlert
+                                ? const Color(0xFFFF5252)
+                                : const Color(0xFF2E3239),
+                          ),
+                        ),
+                        if (_isAlert) ...[
+                          const SizedBox(width: 10),
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 8),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  '+${_formatDuration(_tiempoExcedido)}',
+                                  style: const TextStyle(
+                                    fontSize: 20,
+                                    fontWeight: FontWeight.w600,
+                                    color: Color(0xFFFF5252),
+                                  ),
+                                ),
+                                const Text(
+                                  'tiempo extra',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    color: Color(0xFF757575),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
                   ),
                 ),
