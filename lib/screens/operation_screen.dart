@@ -35,6 +35,9 @@ class _OperationScreenState extends State<OperationScreen> {
   List<Registro> _registrosEnCurso = [];
   bool _isLoading = true;
 
+  // Turno actual (se actualiza al guardar precio/tiempo)
+  late Turno _turnoActual;
+
   // Controladores para precio y tiempo
   final TextEditingController _precioController = TextEditingController();
   final TextEditingController _tiempoController = TextEditingController();
@@ -46,12 +49,10 @@ class _OperationScreenState extends State<OperationScreen> {
   double _precioConfigurado = 0.0;
   int _tiempoConfigurado = 0;
 
-  // Mapa para guardar datos temporales de registros (no se guardan en BD)
-  final Map<String, Map<String, String?>> _datosTemporalesRegistros = {};
-
   @override
   void initState() {
     super.initState();
+    _turnoActual = widget.turnoActivo;
     _cargarRegistrosEnCurso();
   }
 
@@ -62,35 +63,44 @@ class _OperationScreenState extends State<OperationScreen> {
     super.dispose();
   }
 
+  String _formatPrecio(double precio) {
+    if (precio % 1 == 0) {
+      return precio.toInt().toString();
+    }
+    return precio.toString();
+  }
+
   Future<void> _cargarRegistrosEnCurso() async {
     try {
       final registros = await _dbHelper.getRegistrosEnCurso();
 
-      // Restaurar datos temporales desde el mapa en memoria
-      final registrosConDatos = registros.map((registro) {
-        final datosTemp = _datosTemporalesRegistros[registro.id];
-        if (datosTemp != null) {
-          return registro.copyWith(
-            genero: datosTemp['genero'],
-            prendaSuperior: datosTemp['prendaSuperior'],
-            colorSuperior: datosTemp['colorSuperior'],
-            prendaInferior: datosTemp['prendaInferior'],
-            colorInferior: datosTemp['colorInferior'],
-            descripcion: datosTemp['descripcion'],
-          );
-        }
-        return registro;
-      }).toList();
+      // Restaurar la configuración (precio/tiempo) guardada en el turno
+      // para que sobreviva aunque se cierre la aplicación.
+      final precioGuardado = _turnoActual.precio;
+      final tiempoGuardado = _turnoActual.tiempo;
+      final tieneConfig = precioGuardado > 0 && tiempoGuardado > 0;
 
       if (mounted) {
         setState(() {
-          _registrosEnCurso = registrosConDatos;
+          _registrosEnCurso = registros;
           _isLoading = false;
-          // Los inputs se bloquean con el primer registro y NO se vuelven
-          // a habilitar aunque se liberen todos (solo al iniciar un turno nuevo).
-          if (registros.isNotEmpty) {
-            _inputsBloqueados = true;
+
+          if (tieneConfig) {
+            _precioConfigurado = precioGuardado;
+            _tiempoConfigurado = tiempoGuardado;
+            _precioController.text = _formatPrecio(precioGuardado);
+            _tiempoController.text = tiempoGuardado.toString();
+          } else if (registros.isNotEmpty) {
+            // Compatibilidad con turnos antiguos que no guardaban precio/tiempo
+            _precioConfigurado = PRECIO_POR_BOLETO;
+            _tiempoConfigurado = TIEMPO_POR_TURNO;
+            _precioController.text = _formatPrecio(PRECIO_POR_BOLETO);
+            _tiempoController.text = TIEMPO_POR_TURNO.toString();
           }
+
+          // Los inputs se bloquean si ya se configuró el turno o si ya hay
+          // registros, y NO se vuelven a habilitar hasta un turno nuevo.
+          _inputsBloqueados = tieneConfig || registros.isNotEmpty;
         });
       }
     } catch (e) {
@@ -118,6 +128,25 @@ class _OperationScreenState extends State<OperationScreen> {
       return;
     }
 
+    // Si es el primer registro, mostrar confirmación para bloquear precio/tiempo
+    if (!_inputsBloqueados) {
+      final confirmar = await ConfirmDialog.show(
+        context,
+        'Confirmar configuración',
+        'Al registrar la primera entrada, el precio ($precio) y el tiempo ($tiempo min) '
+            'quedarán bloqueados para todo el turno.\n\n'
+            '¿Deseas continuar con estos valores?',
+        confirmText: 'Confirmar y registrar',
+        cancelText: 'Cancelar',
+      );
+
+      if (confirmar != true) {
+        return; // Usuario canceló
+      }
+    }
+
+    if (!mounted) return;
+
     // Mostrar diálogo de opciones de registro
     final opciones = await RegistroOptionsDialog.show(context);
 
@@ -127,28 +156,26 @@ class _OperationScreenState extends State<OperationScreen> {
     }
 
     try {
-      // Guardar valores configurados
+      // Guardar valores configurados en memoria
       _precioConfigurado = precio;
       _tiempoConfigurado = tiempo;
 
-      final registroId = _uuid.v4();
+      // Persistir precio y tiempo en el turno para que sobrevivan al cierre
+      if (!_inputsBloqueados || _turnoActual.precio <= 0) {
+        _turnoActual = _turnoActual.copyWith(
+          precio: precio,
+          tiempo: tiempo,
+        );
+        await _dbHelper.updateTurno(_turnoActual);
+      }
 
-      // Guardar datos temporales en memoria
-      _datosTemporalesRegistros[registroId] = {
-        'genero': opciones['genero'],
-        'prendaSuperior': opciones['prendaSuperior'],
-        'colorSuperior': opciones['colorSuperior'],
-        'prendaInferior': opciones['prendaInferior'],
-        'colorInferior': opciones['colorInferior'],
-        'descripcion': opciones['descripcion'],
-      };
+      final registroId = _uuid.v4();
 
       final nuevoRegistro = Registro(
         id: registroId,
-        turnoId: widget.turnoActivo.id,
+        turnoId: _turnoActual.id,
         fechaHoraEntrada: DateTime.now(),
         estado: ESTADO_REGISTRO_EN_CURSO,
-        // Información temporal (no se guarda en BD)
         genero: opciones['genero'],
         prendaSuperior: opciones['prendaSuperior'],
         colorSuperior: opciones['colorSuperior'],
@@ -180,9 +207,6 @@ class _OperationScreenState extends State<OperationScreen> {
 
   Future<void> _finalizarRegistro(Registro registro) async {
     try {
-      // Limpiar datos temporales del registro
-      _datosTemporalesRegistros.remove(registro.id);
-
       final registroActualizado = registro.copyWith(
         estado: ESTADO_REGISTRO_TERMINADO,
       );
@@ -219,7 +243,7 @@ class _OperationScreenState extends State<OperationScreen> {
 
     try {
       final turnoActualizado =
-          await _turnoService.cerrarTurno(widget.turnoActivo);
+          await _turnoService.cerrarTurno(_turnoActual);
       final totalRegistros =
           await _turnoService.contarRegistros(turnoActualizado);
       final totalDinero = totalRegistros * _precioConfigurado;
@@ -279,8 +303,8 @@ class _OperationScreenState extends State<OperationScreen> {
             SizedBox(
               width: double.infinity,
               child: TurnoInfoCard(
-                nombreOperador: widget.turnoActivo.nombreTrabajador,
-                fechaInicio: widget.turnoActivo.fechaInicio,
+                nombreOperador: _turnoActual.nombreTrabajador,
+                fechaInicio: _turnoActual.fechaInicio,
               ),
             ),
             const SizedBox(height: 16),

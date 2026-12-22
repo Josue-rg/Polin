@@ -6,8 +6,10 @@ class ConfirmDialog {
   static Future<bool?> show(
     BuildContext context,
     String title,
-    String message,
-  ) async {
+    String message, {
+    String confirmText = 'Confirmar',
+    String cancelText = 'Cancelar',
+  }) async {
     return showDialog<bool>(
       context: context,
       barrierDismissible: false,
@@ -39,16 +41,16 @@ class ConfirmDialog {
             onPressed: () => Navigator.of(context).pop(false),
             borderRadius: 12,
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            child: const Text('Cancelar'),
+            child: Text(cancelText),
           ),
           NeumorphicButton(
             onPressed: () => Navigator.of(context).pop(true),
             backgroundColor: const Color(0xFF4A90E2),
             borderRadius: 12,
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            child: const Text(
-              'Confirmar',
-              style: TextStyle(
+            child: Text(
+              confirmText,
+              style: const TextStyle(
                 color: Colors.white,
                 fontWeight: FontWeight.w600,
               ),

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'dart:async';
 
 import '../models/registro.dart';
+import '../utils/constants.dart';
 import 'neumorphic_container.dart';
 import 'dialogs/confirm_dialog.dart';
 
@@ -27,25 +28,38 @@ class _RegistroCardState extends State<RegistroCard> {
   late Timer _timer;
   bool _isAlert = false;
 
+  int get _tiempoTotalMinutos =>
+      widget.tiempoMinutos > 0 ? widget.tiempoMinutos : TIEMPO_POR_TURNO;
+
+  /// Calcula el tiempo restante según la hora real de entrada, para que el
+  /// temporizador siga siendo correcto aunque se cierre y reabra la app.
+  Duration _calcularRestante() {
+    final fin = widget.registro.fechaHoraEntrada.add(
+      Duration(minutes: _tiempoTotalMinutos),
+    );
+    final restante = fin.difference(DateTime.now());
+    return restante.isNegative ? Duration.zero : restante;
+  }
+
   @override
   void initState() {
     super.initState();
-    _tiempoRestante = Duration(minutes: widget.tiempoMinutos);
+    _tiempoRestante = _calcularRestante();
+    _isAlert = _tiempoRestante.inSeconds <= 0;
     _iniciarTemporizador();
   }
 
   void _iniciarTemporizador() {
     _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
-      if (_tiempoRestante.inSeconds > 0) {
-        setState(() {
-          _tiempoRestante -= const Duration(seconds: 1);
-
-          // Activar alerta cuando llegue a 00:00
-          if (_tiempoRestante.inSeconds == 0) {
-            _isAlert = true;
-          }
-        });
-      } else {
+      final restante = _calcularRestante();
+      setState(() {
+        _tiempoRestante = restante;
+        // Activar alerta cuando llegue a 00:00
+        if (restante.inSeconds == 0) {
+          _isAlert = true;
+        }
+      });
+      if (restante.inSeconds == 0) {
         timer.cancel();
       }
     });

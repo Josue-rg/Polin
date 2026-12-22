@@ -14,6 +14,29 @@ class RegistroOptionsDialog {
     String? colorInferior;
     String? descripcion;
 
+    // Keys para hacer scroll a cada sección
+    final generoKey = GlobalKey();
+    final prendaSuperiorKey = GlobalKey();
+    final colorSuperiorKey = GlobalKey();
+    final prendaInferiorKey = GlobalKey();
+    final colorInferiorKey = GlobalKey();
+    final descripcionKey = GlobalKey();
+
+    final scrollController = ScrollController();
+
+    void scrollToKey(GlobalKey key) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (scrollController.hasClients && key.currentContext != null) {
+          Scrollable.ensureVisible(
+            key.currentContext!,
+            duration: const Duration(milliseconds: 300),
+            curve: Curves.easeOut,
+            alignment: 0.3,
+          );
+        }
+      });
+    }
+
     return showDialog<Map<String, String>>(
       context: context,
       barrierDismissible: false,
@@ -39,272 +62,127 @@ class RegistroOptionsDialog {
               ),
             ],
           ),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Género
-                const Text(
-                  'Género',
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w600,
-                    color: Color(0xFF2E3239),
+          content: SizedBox(
+            width: double.maxFinite,
+            child: SingleChildScrollView(
+              controller: scrollController,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // Género
+                  _SectionHeader(
+                    sectionKey: generoKey,
+                    title: 'Género',
                   ),
-                ),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  children: [
-                    NeumorphicButton(
-                      onPressed: () {
-                        setState(() {
-                          genero = 'Niña';
-                        });
-                      },
-                      backgroundColor: genero == 'Niña'
-                          ? const Color(0xFF4A90E2)
-                          : null,
-                      borderRadius: 8,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 20,
-                        vertical: 8,
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    children: [
+                      _OptionButton(
+                        label: 'Niña',
+                        selected: genero == 'Niña',
+                        onTap: () {
+                          setState(() => genero = 'Niña');
+                          scrollToKey(prendaSuperiorKey);
+                        },
                       ),
-                      child: Text(
-                        'Niña',
-                        style: TextStyle(
-                          color: genero == 'Niña'
-                              ? Colors.white
-                              : const Color(0xFF2E3239),
-                          fontWeight: FontWeight.w600,
-                          fontSize: 14,
-                        ),
+                      _OptionButton(
+                        label: 'Niño',
+                        selected: genero == 'Niño',
+                        onTap: () {
+                          setState(() => genero = 'Niño');
+                          scrollToKey(prendaSuperiorKey);
+                        },
                       ),
-                    ),
-                    NeumorphicButton(
-                      onPressed: () {
-                        setState(() {
-                          genero = 'Niño';
-                        });
-                      },
-                      backgroundColor: genero == 'Niño'
-                          ? const Color(0xFF4A90E2)
-                          : null,
-                      borderRadius: 8,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 20,
-                        vertical: 8,
-                      ),
-                      child: Text(
-                        'Niño',
-                        style: TextStyle(
-                          color: genero == 'Niño'
-                              ? Colors.white
-                              : const Color(0xFF2E3239),
-                          fontWeight: FontWeight.w600,
-                          fontSize: 14,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 16),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
 
-                // Prenda Superior
-                const Text(
-                  'Prenda Superior',
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w600,
-                    color: Color(0xFF2E3239),
+                  // Prenda Superior
+                  _SectionHeader(
+                    sectionKey: prendaSuperiorKey,
+                    title: 'Prenda Superior',
                   ),
-                ),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  children: [
-                    NeumorphicButton(
-                      onPressed: () {
-                        setState(() {
-                          prendaSuperior = 'Playera';
-                        });
-                      },
-                      backgroundColor: prendaSuperior == 'Playera'
-                          ? const Color(0xFF4A90E2)
-                          : null,
-                      borderRadius: 8,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 20,
-                        vertical: 8,
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    children: [
+                      _OptionButton(
+                        label: 'Playera',
+                        selected: prendaSuperior == 'Playera',
+                        onTap: () {
+                          setState(() => prendaSuperior = 'Playera');
+                          scrollToKey(colorSuperiorKey);
+                        },
                       ),
-                      child: Text(
-                        'Playera',
-                        style: TextStyle(
-                          color: prendaSuperior == 'Playera'
-                              ? Colors.white
-                              : const Color(0xFF2E3239),
-                          fontWeight: FontWeight.w600,
-                          fontSize: 14,
-                        ),
+                      _OptionButton(
+                        label: 'Suéter',
+                        selected: prendaSuperior == 'Suéter',
+                        onTap: () {
+                          setState(() => prendaSuperior = 'Suéter');
+                          scrollToKey(colorSuperiorKey);
+                        },
                       ),
-                    ),
-                    NeumorphicButton(
-                      onPressed: () {
-                        setState(() {
-                          prendaSuperior = 'Suéter';
-                        });
-                      },
-                      backgroundColor: prendaSuperior == 'Suéter'
-                          ? const Color(0xFF4A90E2)
-                          : null,
-                      borderRadius: 8,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 20,
-                        vertical: 8,
-                      ),
-                      child: Text(
-                        'Suéter',
-                        style: TextStyle(
-                          color: prendaSuperior == 'Suéter'
-                              ? Colors.white
-                              : const Color(0xFF2E3239),
-                          fontWeight: FontWeight.w600,
-                          fontSize: 14,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                NeumorphicContainer(
-                  borderRadius: 12,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 4,
+                    ],
                   ),
-                  child: TextField(
-                    decoration: InputDecoration(
-                      labelText: 'Color',
-                      hintText: 'Ej: Azul',
-                      border: InputBorder.none,
-                      labelStyle: const TextStyle(color: Color(0xFF757575)),
-                    ),
-                    textCapitalization: TextCapitalization.words,
-                    onChanged: (value) {
-                      colorSuperior = value;
-                    },
+                  const SizedBox(height: 8),
+                  _TextFieldSection(
+                    sectionKey: colorSuperiorKey,
+                    label: 'Color',
+                    hint: 'Ej: Azul',
+                    onChanged: (value) => colorSuperior = value,
+                    onTap: () => scrollToKey(prendaInferiorKey),
                   ),
-                ),
-                const SizedBox(height: 16),
+                  const SizedBox(height: 16),
 
-                // Prenda Inferior
-                const Text(
-                  'Prenda Inferior',
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w600,
-                    color: Color(0xFF2E3239),
+                  // Prenda Inferior
+                  _SectionHeader(
+                    sectionKey: prendaInferiorKey,
+                    title: 'Prenda Inferior',
                   ),
-                ),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  children: [
-                    NeumorphicButton(
-                      onPressed: () {
-                        setState(() {
-                          prendaInferior = 'Pantalón';
-                        });
-                      },
-                      backgroundColor: prendaInferior == 'Pantalón'
-                          ? const Color(0xFF4A90E2)
-                          : null,
-                      borderRadius: 8,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 20,
-                        vertical: 8,
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    children: [
+                      _OptionButton(
+                        label: 'Pantalón',
+                        selected: prendaInferior == 'Pantalón',
+                        onTap: () {
+                          setState(() => prendaInferior = 'Pantalón');
+                          scrollToKey(colorInferiorKey);
+                        },
                       ),
-                      child: Text(
-                        'Pantalón',
-                        style: TextStyle(
-                          color: prendaInferior == 'Pantalón'
-                              ? Colors.white
-                              : const Color(0xFF2E3239),
-                          fontWeight: FontWeight.w600,
-                          fontSize: 14,
-                        ),
+                      _OptionButton(
+                        label: 'Short',
+                        selected: prendaInferior == 'Short',
+                        onTap: () {
+                          setState(() => prendaInferior = 'Short');
+                          scrollToKey(colorInferiorKey);
+                        },
                       ),
-                    ),
-                    NeumorphicButton(
-                      onPressed: () {
-                        setState(() {
-                          prendaInferior = 'Short';
-                        });
-                      },
-                      backgroundColor: prendaInferior == 'Short'
-                          ? const Color(0xFF4A90E2)
-                          : null,
-                      borderRadius: 8,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 20,
-                        vertical: 8,
-                      ),
-                      child: Text(
-                        'Short',
-                        style: TextStyle(
-                          color: prendaInferior == 'Short'
-                              ? Colors.white
-                              : const Color(0xFF2E3239),
-                          fontWeight: FontWeight.w600,
-                          fontSize: 14,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                NeumorphicContainer(
-                  borderRadius: 12,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 4,
+                    ],
                   ),
-                  child: TextField(
-                    decoration: InputDecoration(
-                      labelText: 'Color',
-                      hintText: 'Ej: Negro',
-                      border: InputBorder.none,
-                      labelStyle: const TextStyle(color: Color(0xFF757575)),
-                    ),
-                    textCapitalization: TextCapitalization.words,
-                    onChanged: (value) {
-                      colorInferior = value;
-                    },
+                  const SizedBox(height: 8),
+                  _TextFieldSection(
+                    sectionKey: colorInferiorKey,
+                    label: 'Color',
+                    hint: 'Ej: Negro',
+                    onChanged: (value) => colorInferior = value,
+                    onTap: () => scrollToKey(descripcionKey),
                   ),
-                ),
-                const SizedBox(height: 16),
-                // Descripción (opcional)
-                NeumorphicContainer(
-                  borderRadius: 12,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 8,
+                  const SizedBox(height: 16),
+
+                  // Descripción (opcional)
+                  _TextFieldSection(
+                    sectionKey: descripcionKey,
+                    label: 'Descripción (opcional)',
+                    hint: 'Ej: Playera de Spiderman',
+                    onChanged: (value) => descripcion = value,
+                    maxLines: 3,
                   ),
-                  child: TextField(
-                    decoration: const InputDecoration(
-                      labelText: 'Descripción (opcional)',
-                      hintText: 'Ej: Playera de Spiderman',
-                      border: InputBorder.none,
-                      labelStyle: TextStyle(color: Color(0xFF757575)),
-                    ),
-                    textCapitalization: TextCapitalization.words,
-                    onChanged: (value) {
-                      descripcion = value;
-                    },
-                  ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
           actions: [
@@ -316,7 +194,6 @@ class RegistroOptionsDialog {
             ),
             NeumorphicButton(
               onPressed: () async {
-                // Recoger los campos obligatorios pendientes
                 final camposFaltantes = <String>[];
 
                 if (genero == null) {
@@ -365,6 +242,123 @@ class RegistroOptionsDialog {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _SectionHeader extends StatelessWidget {
+  final String title;
+  final Key? sectionKey;
+
+  const _SectionHeader({required this.title, this.sectionKey}) : super(key: sectionKey);
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(
+      title,
+      style: const TextStyle(
+        fontSize: 16,
+        fontWeight: FontWeight.w600,
+        color: Color(0xFF2E3239),
+      ),
+    );
+  }
+}
+
+class _OptionButton extends StatelessWidget {
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _OptionButton({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(8),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 150),
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+          decoration: BoxDecoration(
+            color: selected ? const Color(0xFF4A90E2) : const Color(0xFFEEEEEE),
+            borderRadius: BorderRadius.circular(8),
+            boxShadow: selected
+                ? [
+                    BoxShadow(
+                      color: const Color(0xFF4A90E2).withValues(alpha: 0.3),
+                      blurRadius: 8,
+                      offset: const Offset(0, 2),
+                    ),
+                  ]
+                : [
+                    BoxShadow(
+                      color: Colors.white.withValues(alpha: 0.8),
+                      blurRadius: 4,
+                      offset: const Offset(-2, -2),
+                    ),
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.1),
+                      blurRadius: 4,
+                      offset: const Offset(2, 2),
+                    ),
+                  ],
+          ),
+          child: Text(
+            label,
+            style: TextStyle(
+              color: selected ? Colors.white : const Color(0xFF2E3239),
+              fontWeight: FontWeight.w600,
+              fontSize: 14,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _TextFieldSection extends StatelessWidget {
+  final String label;
+  final String hint;
+  final ValueChanged<String> onChanged;
+  final VoidCallback? onTap;
+  final int maxLines;
+  final Key? sectionKey;
+
+  const _TextFieldSection({
+    required this.label,
+    required this.hint,
+    required this.onChanged,
+    this.onTap,
+    this.maxLines = 1,
+    this.sectionKey,
+  }) : super(key: sectionKey);
+
+  @override
+  Widget build(BuildContext context) {
+    return NeumorphicContainer(
+      key: sectionKey,
+      borderRadius: 12,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+      child: TextField(
+        decoration: InputDecoration(
+          labelText: label,
+          hintText: hint,
+          border: InputBorder.none,
+          labelStyle: const TextStyle(color: Color(0xFF757575)),
+        ),
+        textCapitalization: TextCapitalization.words,
+        maxLines: maxLines,
+        onChanged: onChanged,
+        onTap: onTap,
       ),
     );
   }

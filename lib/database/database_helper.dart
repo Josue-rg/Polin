@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:sqflite/sqflite.dart';
 import 'package:path/path.dart';
 
@@ -5,8 +6,6 @@ import '../models/turno.dart';
 import '../models/registro.dart';
 
 import 'package:path_provider/path_provider.dart';
-
-import 'dart:io';
 
 class DatabaseHelper {
   static final DatabaseHelper _instance = DatabaseHelper._internal();
@@ -23,10 +22,23 @@ class DatabaseHelper {
   }
 
   Future<Database> _initDatabase() async {
-    Directory documentsDirectory = await getApplicationDocumentsDirectory();
-    String path = join(documentsDirectory.path, 'polin.db');
+    String path;
 
-    return await openDatabase(path, version: 1, onCreate: _onCreate);
+    if (kIsWeb) {
+      // En web la base de datos se guarda en IndexedDB mediante
+      // sqflite_common_ffi_web (no se usa path_provider).
+      path = 'polin.db';
+    } else {
+      final documentsDirectory = await getApplicationDocumentsDirectory();
+      path = join(documentsDirectory.path, 'polin.db');
+    }
+
+    return await openDatabase(
+      path,
+      version: 2,
+      onCreate: _onCreate,
+      onUpgrade: _onUpgrade,
+    );
   }
 
   Future<void> _onCreate(Database db, int version) async {
@@ -37,7 +49,9 @@ class DatabaseHelper {
         nombre_trabajador TEXT NOT NULL,
         fecha_inicio TEXT NOT NULL,
         fecha_fin TEXT,
-        estado TEXT NOT NULL
+        estado TEXT NOT NULL,
+        precio REAL NOT NULL DEFAULT 0,
+        tiempo INTEGER NOT NULL DEFAULT 0
       )
     ''');
 
@@ -48,9 +62,35 @@ class DatabaseHelper {
         turno_id TEXT NOT NULL,
         fecha_hora_entrada TEXT NOT NULL,
         estado TEXT NOT NULL,
+        genero TEXT,
+        prenda_superior TEXT,
+        color_superior TEXT,
+        prenda_inferior TEXT,
+        color_inferior TEXT,
+        descripcion TEXT,
         FOREIGN KEY (turno_id) REFERENCES turnos (id) ON DELETE CASCADE
       )
     ''');
+  }
+
+  Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
+    if (oldVersion < 2) {
+      // Persistir precio/tiempo configurados en el turno
+      await db.execute(
+        'ALTER TABLE turnos ADD COLUMN precio REAL NOT NULL DEFAULT 0',
+      );
+      await db.execute(
+        'ALTER TABLE turnos ADD COLUMN tiempo INTEGER NOT NULL DEFAULT 0',
+      );
+
+      // Persistir los datos de la prenda en los registros
+      await db.execute('ALTER TABLE registros ADD COLUMN genero TEXT');
+      await db.execute('ALTER TABLE registros ADD COLUMN prenda_superior TEXT');
+      await db.execute('ALTER TABLE registros ADD COLUMN color_superior TEXT');
+      await db.execute('ALTER TABLE registros ADD COLUMN prenda_inferior TEXT');
+      await db.execute('ALTER TABLE registros ADD COLUMN color_inferior TEXT');
+      await db.execute('ALTER TABLE registros ADD COLUMN descripcion TEXT');
+    }
   }
 
   // ===== OPERACIONES DE TURNOS =====

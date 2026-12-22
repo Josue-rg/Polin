@@ -4,7 +4,7 @@ class Registro {
   final DateTime fechaHoraEntrada;
   final String estado; // 'en_curso' | 'terminado'
 
-  // Información temporal (NO se guarda en BD)
+  // Información del niño (AHORA persistida en BD)
   final String? genero;
   final String? prendaSuperior;
   final String? colorSuperior;
@@ -25,23 +25,35 @@ class Registro {
     this.descripcion,
   });
 
-  // Convertir a Map para SQLite (NO incluye campos temporales)
+  // Convertir a Map para SQLite (incluye todos los campos)
   Map<String, dynamic> toMap() {
     return {
       'id': id,
       'turno_id': turnoId,
       'fecha_hora_entrada': fechaHoraEntrada.toIso8601String(),
       'estado': estado,
+      'genero': genero,
+      'prenda_superior': prendaSuperior,
+      'color_superior': colorSuperior,
+      'prenda_inferior': prendaInferior,
+      'color_inferior': colorInferior,
+      'descripcion': descripcion,
     };
   }
 
-  // Crear Registro desde Map de SQLite (campos temporales son null)
+  // Crear Registro desde Map de SQLite
   factory Registro.fromMap(Map<String, dynamic> map) {
     return Registro(
       id: map['id'],
       turnoId: map['turno_id'],
       fechaHoraEntrada: DateTime.parse(map['fecha_hora_entrada']),
       estado: map['estado'],
+      genero: map['genero'],
+      prendaSuperior: map['prenda_superior'],
+      colorSuperior: map['color_superior'],
+      prendaInferior: map['prenda_inferior'],
+      colorInferior: map['color_inferior'],
+      descripcion: map['descripcion'],
     );
   }
 

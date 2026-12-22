@@ -1,4 +1,7 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:sqflite/sqflite.dart';
+import 'package:sqflite_common_ffi_web/sqflite_ffi_web.dart';
 
 import 'screens/login_screen.dart';
 import 'screens/operation_screen.dart';
@@ -6,6 +9,12 @@ import 'database/database_helper.dart';
 import 'models/turno.dart';
 
 void main() {
+  WidgetsFlutterBinding.ensureInitialized();
+  if (kIsWeb) {
+    // En web la base de datos se persiste en IndexedDB mediante
+    // sqflite_common_ffi_web (requiere web/sqlite3.wasm y web/sqflite_sw.js).
+    databaseFactory = databaseFactoryFfiWeb;
+  }
   runApp(const MyApp());
 }
 
